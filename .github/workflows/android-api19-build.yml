@@ -151,14 +151,21 @@ jobs:
             gh release edit "$release_tag" \
               --title "Blbl API19 最新构建" \
               --notes "由 mtga-api19-main 的 GitHub Actions 自动更新。此滚动构建用于公开下载。" \
-              --target "$GITHUB_SHA"
+              --target "$GITHUB_SHA" \
+              --latest
           else
             gh release create "$release_tag" \
               --title "Blbl API19 最新构建" \
               --notes "由 mtga-api19-main 的 GitHub Actions 自动更新。此滚动构建用于公开下载。" \
-              --prerelease \
+              --latest \
               --target "$GITHUB_SHA"
           fi
+
+          # Promote an existing rolling release as the repository's stable Latest release.
+          release_id="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${release_tag}" --jq '.id')"
+          gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${release_id}" \
+            -F prerelease=false \
+            -f make_latest=true >/dev/null
 
           gh release upload "$release_tag" "$asset_path" --clobber
           {

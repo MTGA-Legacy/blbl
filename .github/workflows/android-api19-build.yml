@@ -149,23 +149,25 @@ jobs:
 
           if gh release view "$release_tag" >/dev/null 2>&1; then
             gh release edit "$release_tag" \
-              --title "Blbl API19 最新构建" \
-              --notes "由 mtga-api19-main 的 GitHub Actions 自动更新。此滚动构建用于公开下载。" \
+              --title "Blbl API19 测试构建" \
+              --notes "由 mtga-api19-main 的 GitHub Actions 自动更新。这是测试版滚动构建，不属于正式版本。" \
               --target "$GITHUB_SHA" \
-              --latest
+              --prerelease \
+              --latest=false
           else
             gh release create "$release_tag" \
-              --title "Blbl API19 最新构建" \
-              --notes "由 mtga-api19-main 的 GitHub Actions 自动更新。此滚动构建用于公开下载。" \
-              --latest \
+              --title "Blbl API19 测试构建" \
+              --notes "由 mtga-api19-main 的 GitHub Actions 自动更新。这是测试版滚动构建，不属于正式版本。" \
+              --prerelease \
+              --latest=false \
               --target "$GITHUB_SHA"
           fi
 
-          # Promote an existing rolling release as the repository's stable Latest release.
+          # Keep the rolling test build out of the repository's stable Latest release.
           release_id="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${release_tag}" --jq '.id')"
           gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${release_id}" \
-            -F prerelease=false \
-            -f make_latest=true >/dev/null
+            -F prerelease=true \
+            -f make_latest=false >/dev/null
 
           gh release upload "$release_tag" "$asset_path" --clobber
           {

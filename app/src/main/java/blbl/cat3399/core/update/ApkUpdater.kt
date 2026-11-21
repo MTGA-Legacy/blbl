@@ -32,7 +32,8 @@ import kotlin.math.roundToInt
 object ApkUpdater {
     private const val DEBUG_APK_URL = "https://cat3399.top/blbl/blbl-latest-debug.apk"
     private const val RELEASE_APK_URL = "https://cat3399.top/blbl/blbl-latest-release.apk"
-    // Keep the explicit rolling tag and asset name in sync with the API19 release workflows.
+    // This is a prerelease test build. Keep its explicit tag and asset name in sync with the
+    // API19 release workflows; formal updates use versioned vX.Y.Z-api19 releases below.
     private const val API19_ROLLING_APK_URL =
         "https://github.com/MTGA-Legacy/blbl/releases/download/api19-latest/blbl-api19-kitkat-latest.apk"
     private const val CHANGELOG_URL = "https://cat3399.top/blbl/CHANGELOG.md"

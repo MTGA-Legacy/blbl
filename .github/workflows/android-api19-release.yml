@@ -153,26 +153,28 @@ jobs:
             "$DOWNLOAD_MAPPING" \
             --clobber
 
-          # Keep the fixed URL used as the API19 updater fallback synchronized with the
-          # latest signed manual release. This is also the repository's stable Latest release.
+          # Keep the fixed URL used by the API19 test updater synchronized with the
+          # latest signed manual release. This rolling tag remains a prerelease test build.
           ROLLING_TAG="api19-latest"
           ROLLING_APK="app/build/outputs/apk/kitkat/release/blbl-api19-kitkat-latest.apk"
           cp "$APK_PATH" "$ROLLING_APK"
           if gh release view "$ROLLING_TAG" >/dev/null 2>&1; then
             gh release edit "$ROLLING_TAG" \
-              --title "Blbl API19 最新构建" \
-              --notes "由 API19 Release 工作流自动更新。此滚动构建用于更新兜底下载。" \
+              --title "Blbl API19 测试构建" \
+              --notes "由 API19 Release 工作流自动更新。这是测试版滚动构建，不属于正式版本。" \
               --target "$BUILD_SHA" \
-              --latest
+              --prerelease \
+              --latest=false
           else
             gh release create "$ROLLING_TAG" \
-              --title "Blbl API19 最新构建" \
-              --notes "由 API19 Release 工作流自动更新。此滚动构建用于更新兜底下载。" \
-              --latest \
+              --title "Blbl API19 测试构建" \
+              --notes "由 API19 Release 工作流自动更新。这是测试版滚动构建，不属于正式版本。" \
+              --prerelease \
+              --latest=false \
               --target "$BUILD_SHA"
           fi
           ROLLING_RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${ROLLING_TAG}" --jq '.id')"
           gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${ROLLING_RELEASE_ID}" \
-            -F prerelease=false \
-            -f make_latest=true >/dev/null
+            -F prerelease=true \
+            -f make_latest=false >/dev/null
           gh release upload "$ROLLING_TAG" "$ROLLING_APK" --clobber

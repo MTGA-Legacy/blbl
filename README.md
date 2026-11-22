@@ -72,6 +72,7 @@
 - API19 更新检查读取 `MTGA-Legacy/blbl` 的 `mtga-api19-main/CHANGELOG.md`。
 - `Android API19 Release` 手动输入基础版本（例如 `0.1.30`），发布 tag `v0.1.30-api19`，并附带 `blbl-android-0.1.30-api19-release.apk`；应用正式更新按这个版本化 Release 下载。
 - API19 Build 和 API19 Release 都必须配置签名 Secrets，且签名证书必须与设备上已安装的 APK 一致；工作流会拒绝发布未签名 APK。未签名 APK 在 Android 4.4 上会显示“软件包似乎无效”。
+- API19 测试构建从 `api19-latest` 预发布下载 APK 和测试清单，安装包默认使用测试通道；API19 正式 Release 默认使用正式通道。设置中的“更新通道”可以在两者之间切换。
 - API19 Release 同时更新公开预发布测试构建 `api19-latest` 下的 `blbl-api19-kitkat-latest.apk`，不会标记为仓库 Latest；正式更新只使用 `vX.Y.Z-api19` 版本化 Release。`Android API19 Build` 的同名资产用于持续构建预览，普通 Actions artifact 仍用于构建归档，下载可能需要登录 GitHub。
 
 ## GitHub Actions

@@ -26,9 +26,11 @@ android {
             !releaseKeyAlias.isNullOrBlank() &&
             !releaseKeyPassword.isNullOrBlank()
     val appVersionName = project.findProperty("versionName") as String? ?: "0.1.0"
+    val requestedUpdateChannel = (project.findProperty("updateChannel") as String?)?.trim()?.lowercase()
+    val defaultUpdateChannel = if (requestedUpdateChannel == "test") "test" else "formal"
     val semanticVersion = Regex("""^v?(\d+)\.(\d+)\.(\d+)""").find(appVersionName)
     val semanticVersionCode = semanticVersion?.groupValues?.let { groups ->
-        groups[1].toInt() * 1_000_000 + groups[2].toInt() * 1_000 + groups[3].toInt()
+        (groups[1].toInt() * 1_000_000 + groups[2].toInt() * 1_000 + groups[3].toInt()) * 1_000
     } ?: 1
 
     defaultConfig {
@@ -37,6 +39,8 @@ android {
         targetSdk = 36
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: semanticVersionCode
         versionName = appVersionName
+
+        buildConfigField("String", "DEFAULT_UPDATE_CHANNEL", "\"$defaultUpdateChannel\"")
 
         vectorDrawables {
             useSupportLibrary = true

@@ -978,8 +978,8 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
             lifecycleScope.launch {
                 try {
                     val update = ApkUpdater.fetchLatestUpdate()
-                    if (!ApkUpdater.isRemoteNewer(update.versionName, BuildConfig.VERSION_NAME)) return@launch
-                    if (BiliClient.prefs.autoUpdateIgnoredVersionName == update.versionName) return@launch
+                    if (!ApkUpdater.isRemoteNewer(update, BuildConfig.VERSION_NAME)) return@launch
+                    if (BiliClient.prefs.autoUpdateIgnoredVersionName == update.ignoreKey) return@launch
                     pendingAutoUpdate = update
                     showAutoUpdatePromptIfReady()
                 } catch (e: CancellationException) {
@@ -999,10 +999,10 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
         if (autoUpdatePromptPopup?.isShowing == true) return
 
         val update = pendingAutoUpdate ?: return
-        if (!ApkUpdater.isRemoteNewer(update.versionName, BuildConfig.VERSION_NAME)) return
-        if (BiliClient.prefs.autoUpdateIgnoredVersionName == update.versionName) return
-        if (autoUpdatePromptShownVersion == update.versionName) return
-        autoUpdatePromptShownVersion = update.versionName
+        if (!ApkUpdater.isRemoteNewer(update, BuildConfig.VERSION_NAME)) return
+        if (BiliClient.prefs.autoUpdateIgnoredVersionName == update.ignoreKey) return
+        if (autoUpdatePromptShownVersion == update.ignoreKey) return
+        autoUpdatePromptShownVersion = update.ignoreKey
 
         autoUpdatePromptPopup =
             ApkUpdateFlow.showUpdatePrompt(
@@ -1016,7 +1016,8 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
                 ApkUpdateFlow.startDownloadAndInstall(
                     activity = this,
                     latestVersionHint = selectedUpdate.versionName,
-                    apkUrl = ApkUpdater.apkUrlFor(selectedUpdate.versionName),
+                    apkUrl = ApkUpdater.apkUrlFor(selectedUpdate),
+                    latestUpdate = selectedUpdate,
                 )
             }
     }

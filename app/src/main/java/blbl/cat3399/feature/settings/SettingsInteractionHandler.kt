@@ -749,6 +749,33 @@ class SettingsInteractionHandler(
                 }
             }
 
+            SettingId.UpdateChannel -> {
+                if (!ApkUpdater.supportsTestChannel()) {
+                    AppToast.show(activity, "当前版本只支持正式版更新")
+                    return
+                }
+                val options =
+                    listOf(
+                        blbl.cat3399.core.prefs.AppPrefs.UPDATE_CHANNEL_FORMAL to "正式版",
+                        blbl.cat3399.core.prefs.AppPrefs.UPDATE_CHANNEL_TEST to "测试版",
+                    )
+                showChoiceDialog(
+                    title = "更新通道",
+                    items = options.map { it.second },
+                    current = SettingsText.updateChannelText(prefs.updateChannel),
+                ) { selected ->
+                    val key = options.firstOrNull { it.second == selected }?.first
+                        ?: blbl.cat3399.core.prefs.AppPrefs.UPDATE_CHANNEL_FORMAL
+                    if (prefs.updateChannel == key) return@showChoiceDialog
+                    prefs.updateChannel = key
+                    prefs.autoUpdateIgnoredVersionName = null
+                    state.testUpdateCheckState = TestUpdateCheckState.Idle
+                    state.testUpdateCheckedAtMs = -1L
+                    renderer.refreshSection(entry.id)
+                    renderer.refreshSection(SettingId.CheckUpdate)
+                }
+            }
+
             SettingId.UserAgent -> showUserAgentDialog(state.currentSectionIndex, entry.id)
             SettingId.Ipv4OnlyEnabled -> {
                 prefs.ipv4OnlyEnabled = !prefs.ipv4OnlyEnabled
@@ -1588,7 +1615,7 @@ class SettingsInteractionHandler(
 
                     is TestUpdateCheckState.UpdateAvailable -> {
                         ApkUpdateFlow.showUpdatePrompt(activity, checkState.update) { selectedUpdate ->
-                            startTestUpdateDownload(selectedUpdate.versionName)
+                            startTestUpdateDownload(selectedUpdate)
                         }
                     }
 
@@ -2786,10 +2813,10 @@ class SettingsInteractionHandler(
             activity.lifecycleScope.launch {
                 try {
                     val update = ApkUpdater.fetchLatestUpdate()
-                    val latest = update.versionName
+                    val latest = update.displayVersionName
                     val current = BuildConfig.VERSION_NAME
                     state.testUpdateCheckState =
-                        if (ApkUpdater.isRemoteNewer(latest, current)) {
+                        if (ApkUpdater.isRemoteNewer(update, current)) {
                             TestUpdateCheckState.UpdateAvailable(update)
                         } else {
                             TestUpdateCheckState.Latest(latest)
@@ -2797,7 +2824,7 @@ class SettingsInteractionHandler(
                     state.testUpdateCheckedAtMs = System.currentTimeMillis()
                     if (promptIfUpdate && state.testUpdateCheckState is TestUpdateCheckState.UpdateAvailable) {
                         ApkUpdateFlow.showUpdatePrompt(activity, update) { selectedUpdate ->
-                            startTestUpdateDownload(selectedUpdate.versionName)
+                            startTestUpdateDownload(selectedUpdate)
                         }
                     }
                 } catch (_: CancellationException) {
@@ -2810,7 +2837,7 @@ class SettingsInteractionHandler(
             }
     }
 
-    private fun startTestUpdateDownload(latestVersionHint: String? = null) {
+    private fun startTestUpdateDownload(latestUpdate: ApkUpdater.RemoteUpdate? = null) {
         if (testUpdateJob?.isActive == true) {
             AppToast.show(activity, "正在下载更新…")
             return
@@ -2819,10 +2846,11 @@ class SettingsInteractionHandler(
         testUpdateJob =
             ApkUpdateFlow.startDownloadAndInstall(
                 activity = activity,
-                latestVersionHint = latestVersionHint,
-                apkUrl = latestVersionHint?.let(ApkUpdater::apkUrlFor),
+                latestVersionHint = latestUpdate?.versionName,
+                apkUrl = latestUpdate?.let { ApkUpdater.apkUrlFor(it) },
+                latestUpdate = latestUpdate,
             ) { latestVersion, isNewer ->
-                if (!isNewer && latestVersionHint == null) state.testUpdateCheckState = TestUpdateCheckState.Latest(latestVersion)
+                if (!isNewer && latestUpdate == null) state.testUpdateCheckState = TestUpdateCheckState.Latest(latestVersion)
                 state.testUpdateCheckedAtMs = System.currentTimeMillis()
                 renderer.refreshAboutSectionKeepPosition()
             }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import blbl.cat3399.core.api.SponsorBlockCategories
+import blbl.cat3399.BuildConfig
 import blbl.cat3399.core.tv.isTvDevice
 import blbl.cat3399.core.net.parseHttpUrl
 import blbl.cat3399.core.net.urlFragment
@@ -134,6 +135,10 @@ class AppPrefs(context: Context) {
     var autoUpdateCheckEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTO_UPDATE_CHECK_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_UPDATE_CHECK_ENABLED, value).apply()
+
+    var updateChannel: String
+        get() = normalizeUpdateChannel(prefs.getString(KEY_UPDATE_CHANNEL, BuildConfig.DEFAULT_UPDATE_CHANNEL))
+        set(value) = prefs.edit().putString(KEY_UPDATE_CHANNEL, normalizeUpdateChannel(value)).apply()
 
     var autoUpdateIgnoredVersionName: String?
         get() = prefs.getString(KEY_AUTO_UPDATE_IGNORED_VERSION_NAME, null)?.trim()?.takeIf { it.isNotBlank() }
@@ -1076,6 +1081,7 @@ class AppPrefs(context: Context) {
         private const val KEY_FOLLOWING_LIST_ORDER = "following_list_order"
         private const val KEY_DYNAMIC_FOLLOWING_RECENT_UPDATE_DOT_ENABLED = "dynamic_following_recent_update_dot_enabled"
         private const val KEY_AUTO_UPDATE_CHECK_ENABLED = "auto_update_check_enabled"
+        private const val KEY_UPDATE_CHANNEL = "update_channel"
         private const val KEY_AUTO_UPDATE_IGNORED_VERSION_NAME = "auto_update_ignored_version_name"
         private const val KEY_IMAGE_QUALITY = "image_quality"
         private const val KEY_DANMAKU_ENABLED = "danmaku_enabled"
@@ -1257,6 +1263,9 @@ class AppPrefs(context: Context) {
         const val API_SOURCE_WEB = "web"
         const val API_SOURCE_APP = "app"
 
+        const val UPDATE_CHANNEL_FORMAL = "formal"
+        const val UPDATE_CHANNEL_TEST = "test"
+
         const val PLAYER_PLAYBACK_MODE_NONE = "none"
         const val PLAYER_PLAYBACK_MODE_LOOP_ONE = "loop_one"
         const val PLAYER_PLAYBACK_MODE_EXIT = "exit"
@@ -1403,6 +1412,13 @@ class AppPrefs(context: Context) {
             return when (value?.trim()?.lowercase()) {
                 API_SOURCE_APP -> API_SOURCE_APP
                 else -> API_SOURCE_WEB
+            }
+        }
+
+        fun normalizeUpdateChannel(value: String?): String {
+            return when (value?.trim()?.lowercase()) {
+                UPDATE_CHANNEL_TEST -> UPDATE_CHANNEL_TEST
+                else -> UPDATE_CHANNEL_FORMAL
             }
         }
     }

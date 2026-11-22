@@ -15,6 +15,7 @@ import blbl.cat3399.core.net.evictConnectionPool
 import blbl.cat3399.core.net.ipv4OnlyDns
 import blbl.cat3399.core.net.statusCode
 import blbl.cat3399.core.net.statusMessage
+import blbl.cat3399.core.prefs.AppPrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -22,6 +23,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -30,12 +32,28 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 object ApkUpdater {
+    enum class UpdateChannel(
+        val prefValue: String,
+        val label: String,
+    ) {
+        FORMAL(AppPrefs.UPDATE_CHANNEL_FORMAL, "正式版"),
+        TEST(AppPrefs.UPDATE_CHANNEL_TEST, "测试版"),
+        ;
+
+        companion object {
+            fun fromPref(value: String?): UpdateChannel =
+                if (value == TEST.prefValue) TEST else FORMAL
+        }
+    }
+
     private const val DEBUG_APK_URL = "https://cat3399.top/blbl/blbl-latest-debug.apk"
     private const val RELEASE_APK_URL = "https://cat3399.top/blbl/blbl-latest-release.apk"
     // This is a prerelease test build. Keep its explicit tag and asset name in sync with the
     // API19 release workflows; formal updates use versioned vX.Y.Z-api19 releases below.
     private const val API19_ROLLING_APK_URL =
         "https://github.com/MTGA-Legacy/blbl/releases/download/api19-latest/blbl-api19-kitkat-latest.apk"
+    private const val API19_TEST_MANIFEST_URL =
+        "https://github.com/MTGA-Legacy/blbl/releases/download/api19-latest/blbl-api19-kitkat-latest.json"
     private const val CHANGELOG_URL = "https://cat3399.top/blbl/CHANGELOG.md"
     private const val API19_CHANGELOG_URL = "https://raw.githubusercontent.com/MTGA-Legacy/blbl/mtga-api19-main/CHANGELOG.md"
     val TEST_APK_URL: String
@@ -93,11 +111,42 @@ object ApkUpdater {
     data class RemoteUpdate(
         val versionName: String,
         val changelog: String,
+        val channel: UpdateChannel = UpdateChannel.FORMAL,
+        val apkUrl: String? = null,
+        val versionCode: Int? = null,
+        val testBuildNumber: Int? = null,
         val versions: List<RemoteUpdate> = emptyList(),
     ) {
+        val displayVersionName: String
+            get() =
+                if (channel == UpdateChannel.TEST && testBuildNumber != null) {
+                    "$versionName（测试构建 #$testBuildNumber）"
+                } else if (channel == UpdateChannel.TEST) {
+                    "$versionName（测试版）"
+                } else {
+                    versionName
+                }
+
+        val ignoreKey: String
+            get() =
+                if (channel == UpdateChannel.TEST && versionCode != null) {
+                    "${channel.prefValue}:$versionCode"
+                } else {
+                    "${channel.prefValue}:$versionName"
+                }
+
         val displayChangelog: String
             get() = changelog.ifBlank { "暂无更新日志" }
     }
+
+    fun supportsTestChannel(): Boolean = isApi19Flavor
+
+    fun currentChannel(): UpdateChannel {
+        if (!supportsTestChannel()) return UpdateChannel.FORMAL
+        return UpdateChannel.fromPref(BiliClient.prefs.updateChannel)
+    }
+
+    fun channelLabel(channel: UpdateChannel = currentChannel()): String = channel.label
 
     fun markStarted(nowMs: Long = System.currentTimeMillis()) {
         lastStartedAtMs = nowMs
@@ -109,16 +158,17 @@ object ApkUpdater {
         return left.coerceAtLeast(0)
     }
 
-    suspend fun fetchLatestUpdate(
-        url: String = TEST_CHANGELOG_URL,
-    ): RemoteUpdate {
+    suspend fun fetchLatestUpdate(channel: UpdateChannel = currentChannel()): RemoteUpdate {
         return withContext(Dispatchers.IO) {
             var lastError: Throwable? = null
             val maxAttempts = 3
             for (attempt in 1..maxAttempts) {
                 ensureActive()
                 try {
-                    return@withContext fetchLatestUpdateOnce(url)
+                    return@withContext when (channel) {
+                        UpdateChannel.TEST -> fetchTestUpdateOnce()
+                        UpdateChannel.FORMAL -> fetchLatestUpdateOnce(if (isApi19Flavor) API19_CHANGELOG_URL else CHANGELOG_URL)
+                    }
                 } catch (t: Throwable) {
                     if (t is CancellationException) throw t
                     lastError = t
@@ -149,9 +199,43 @@ object ApkUpdater {
         }
     }
 
+    private fun fetchTestUpdateOnce(): RemoteUpdate {
+        val req =
+            Request.Builder()
+                .url(API19_TEST_MANIFEST_URL)
+                .header("Cache-Control", "no-cache")
+                .get()
+                .build()
+        val call = okHttp.newCall(req)
+        val res = call.execute()
+        res.use { r ->
+            check(r.isSuccessful) { "HTTP ${r.statusCode()} ${r.statusMessage()}" }
+            val body = r.bodyOrNull() ?: error("empty body")
+            return parseTestManifest(body.string())
+        }
+    }
+
     internal fun parseChangelog(raw: String): RemoteUpdate {
         val versions = parseChangelogVersions(raw)
         return versions.first().copy(versions = versions)
+    }
+
+    internal fun parseTestManifest(raw: String): RemoteUpdate {
+        val json = JSONObject(raw)
+        check(json.optString("channel") == UpdateChannel.TEST.prefValue) { "测试更新清单通道无效" }
+        val versionName = json.optString("version_name").trim()
+        check(parseVersion(versionName) != null) { "测试更新版本号无效" }
+        val versionCode = json.optLong("version_code", -1L).takeIf { it in 1..Int.MAX_VALUE }?.toInt()
+        val buildNumber = json.optLong("build_number", -1L).takeIf { it in 1..Int.MAX_VALUE }?.toInt()
+        val apkUrl = json.optString("apk_url").trim().takeIf { it.isNotBlank() } ?: API19_ROLLING_APK_URL
+        return RemoteUpdate(
+            versionName = versionName,
+            changelog = json.optString("changelog").trim(),
+            channel = UpdateChannel.TEST,
+            apkUrl = apkUrl,
+            versionCode = versionCode,
+            testBuildNumber = buildNumber,
+        )
     }
 
     internal fun parseChangelogVersions(raw: String): List<RemoteUpdate> {
@@ -185,7 +269,8 @@ object ApkUpdater {
         }
     }
 
-    fun apkUrlFor(versionName: String): String {
+    fun apkUrlFor(versionName: String, channel: UpdateChannel = currentChannel()): String {
+        if (channel == UpdateChannel.TEST && isApi19Flavor) return API19_ROLLING_APK_URL
         val cleanVersion =
             versionName
                 .trim()
@@ -203,6 +288,8 @@ object ApkUpdater {
     private val isApi19Flavor: Boolean
         get() = BuildConfig.FLAVOR == "kitkat"
 
+    fun apkUrlFor(update: RemoteUpdate): String = update.apkUrl ?: apkUrlFor(update.versionName, update.channel)
+
     private data class VersionHeading(
         val level: Int,
         val versionName: String,
@@ -216,6 +303,13 @@ object ApkUpdater {
         val versionName = match.groupValues[2].trim()
         if (parseVersion(versionName) == null) return null
         return VersionHeading(level = level, versionName = versionName)
+    }
+
+    fun isRemoteNewer(update: RemoteUpdate, currentVersionName: String = BuildConfig.VERSION_NAME): Boolean {
+        if (update.channel == UpdateChannel.TEST && update.versionCode != null) {
+            return update.versionCode > BuildConfig.VERSION_CODE
+        }
+        return isRemoteNewer(update.versionName, currentVersionName)
     }
 
     fun isRemoteNewer(remoteVersionName: String, currentVersionName: String = BuildConfig.VERSION_NAME): Boolean {

@@ -79,8 +79,25 @@ jobs:
           if [[ "$version_name" != *-api19 ]]; then
             version_name="${version_name}-api19"
           fi
+          clean_version="${version_name%-api19}"
+          if [[ ! "$clean_version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "Invalid semantic version: $clean_version" >&2
+            exit 1
+          fi
+          base_version_code=$((10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]} * 1000 + 10#${BASH_REMATCH[3]}))
+          test_build_number="${GITHUB_RUN_NUMBER}"
+          if [[ ! "$test_build_number" =~ ^[0-9]+$ || "$test_build_number" -lt 1 || "$test_build_number" -ge 1000 ]]; then
+            echo "Test build number must be between 1 and 999: $test_build_number" >&2
+            exit 1
+          fi
+          version_code=$((base_version_code * 1000 + test_build_number))
+          echo "API19_VERSION_NAME=${version_name}" >> "$GITHUB_ENV"
+          echo "API19_VERSION_CODE=${version_code}" >> "$GITHUB_ENV"
+          echo "API19_TEST_BUILD_NUMBER=${test_build_number}" >> "$GITHUB_ENV"
           ./gradlew :app:assembleKitkatRelease \
-            -PversionName="$version_name"
+            -PversionName="$version_name" \
+            -PversionCode="$version_code" \
+            -PupdateChannel=test
 
       - name: Inspect APK
         run: |
@@ -144,8 +161,21 @@ jobs:
 
           release_tag="api19-latest"
           asset_name="blbl-api19-kitkat-latest.apk"
+          manifest_name="blbl-api19-kitkat-latest.json"
           asset_path="$RUNNER_TEMP/$asset_name"
+          manifest_path="$RUNNER_TEMP/$manifest_name"
           cp "$apk" "$asset_path"
+          apk_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${release_tag}/${asset_name}"
+          jq -n \
+            --arg channel "test" \
+            --arg version_name "${API19_VERSION_NAME}" \
+            --argjson version_code "${API19_VERSION_CODE}" \
+            --argjson build_number "${API19_TEST_BUILD_NUMBER}" \
+            --arg commit "${GITHUB_SHA}" \
+            --arg apk_url "$apk_url" \
+            --arg changelog "测试滚动构建 #${API19_TEST_BUILD_NUMBER}，提交 ${GITHUB_SHA:0:7}" \
+            '{channel: $channel, version_name: $version_name, version_code: $version_code, build_number: $build_number, commit: $commit, apk_url: $apk_url, changelog: $changelog}' \
+            > "$manifest_path"
 
           if gh release view "$release_tag" >/dev/null 2>&1; then
             gh release edit "$release_tag" \
@@ -169,10 +199,11 @@ jobs:
             -F prerelease=true \
             -f make_latest=false >/dev/null
 
-          gh release upload "$release_tag" "$asset_path" --clobber
+          gh release upload "$release_tag" "$asset_path" "$manifest_path" --clobber
           {
             echo "## Public APK"
             echo
             echo "- Download: https://github.com/${GITHUB_REPOSITORY}/releases/download/${release_tag}/${asset_name}"
+            echo "- Test manifest: https://github.com/${GITHUB_REPOSITORY}/releases/download/${release_tag}/${manifest_name}"
             echo "- Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${release_tag}"
           } >> "$GITHUB_STEP_SUMMARY"

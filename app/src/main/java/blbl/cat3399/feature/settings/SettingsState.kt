@@ -11,7 +11,7 @@ sealed interface TestUpdateCheckState {
 
     data class UpdateAvailable(val update: ApkUpdater.RemoteUpdate) : TestUpdateCheckState {
         val latestVersion: String
-            get() = update.versionName
+            get() = update.displayVersionName
     }
 
     data class Error(val message: String) : TestUpdateCheckState

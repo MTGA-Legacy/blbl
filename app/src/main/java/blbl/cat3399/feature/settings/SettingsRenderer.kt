@@ -10,6 +10,7 @@ import blbl.cat3399.core.net.BiliClient
 import blbl.cat3399.core.net.cookieExpiresAt
 import blbl.cat3399.core.ui.FocusTreeUtils
 import blbl.cat3399.core.ui.requestFocusAdapterPositionReliable
+import blbl.cat3399.core.update.ApkUpdater
 import blbl.cat3399.databinding.ActivitySettingsBinding
 import blbl.cat3399.core.util.DeviceAbi
 import blbl.cat3399.feature.player.AudioBalanceLevel
@@ -499,7 +500,7 @@ class SettingsRenderer(
                 )
 
             "关于应用" ->
-                listOf(
+                listOfNotNull(
                     SettingEntry(SettingId.AppVersion, "版本", BuildConfig.VERSION_NAME, null),
                     SettingEntry(SettingId.ProjectUrl, "项目地址", SettingsConstants.PROJECT_URL, null),
                     SettingEntry(SettingId.QqGroup, "QQ交流群", SettingsConstants.QQ_GROUP, null),
@@ -507,6 +508,16 @@ class SettingsRenderer(
                     SettingEntry(SettingId.ExportLogs, "导出日志", "保存文件", null),
                     SettingEntry(SettingId.UploadLogs, "上传日志", "点击上传", "打包并上传日志zip到开发者（含设备/版本/非登录配置元数据）"),
                     playerKernelEntry(),
+                    if (ApkUpdater.supportsTestChannel()) {
+                        SettingEntry(
+                            SettingId.UpdateChannel,
+                            "更新通道",
+                            SettingsText.updateChannelText(BiliClient.prefs.updateChannel),
+                            "正式版默认跟随版本化 Release，测试版跟随滚动测试构建",
+                        )
+                    } else {
+                        null
+                    },
                     SettingEntry(
                         SettingId.AutoUpdateCheckEnabled,
                         "自动检查更新",
@@ -574,8 +585,9 @@ class SettingsRenderer(
 
     private fun aboutUpdateEntry(): SettingEntry {
         val currentVersion = BuildConfig.VERSION_NAME
-        val title = "检查更新"
-        val defaultDesc = "检查新版本并下载安装"
+        val channelLabel = ApkUpdater.channelLabel()
+        val title = "检查${channelLabel}更新"
+        val defaultDesc = "检查${channelLabel}新版本并下载安装"
         return when (val checkState = state.testUpdateCheckState) {
             TestUpdateCheckState.Idle -> SettingEntry(SettingId.CheckUpdate, title, "点击检查", defaultDesc)
             TestUpdateCheckState.Checking -> SettingEntry(SettingId.CheckUpdate, title, "检查中…", "正在获取更新日志…")

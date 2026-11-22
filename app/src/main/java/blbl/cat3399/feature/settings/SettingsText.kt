@@ -192,6 +192,12 @@ object SettingsText {
             else -> "Web"
         }
 
+    fun updateChannelText(prefValue: String): String =
+        when (prefValue) {
+            blbl.cat3399.core.prefs.AppPrefs.UPDATE_CHANNEL_TEST -> "测试版"
+            else -> "正式版"
+        }
+
     fun uiScaleFactorText(factor: Float): String {
         val v = factor.takeIf { it.isFinite() } ?: 1.0f
         return String.format(Locale.US, "%.2fx", v)

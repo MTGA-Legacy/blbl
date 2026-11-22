@@ -40,19 +40,19 @@ object ApkUpdateFlow {
         fun renderSelectedVersion() {
             selectedUpdate = versions[selectedIndex]
             val titlePrefix = if (selectedIndex == 0) "发现新版本" else "版本"
-            titleView?.text = "$titlePrefix ${selectedUpdate.versionName}"
+            titleView?.text = "$titlePrefix ${selectedUpdate.displayVersionName}"
             changelogView?.text = selectedUpdate.displayChangelog
         }
 
         return AppPopup.custom(
             context = activity,
-            title = "发现新版本 ${update.versionName}",
+            title = "发现${update.channel.label}更新 ${update.displayVersionName}",
             cancelable = true,
             actions =
                 listOf(
                     PopupAction(role = PopupActionRole.NEGATIVE, text = "稍后"),
-                    PopupAction(role = PopupActionRole.NEUTRAL, text = "忽略 v${update.versionName.removePrefix("v").removePrefix("V")}") {
-                        BiliClient.prefs.autoUpdateIgnoredVersionName = update.versionName
+                    PopupAction(role = PopupActionRole.NEUTRAL, text = "忽略 ${update.displayVersionName}") {
+                        BiliClient.prefs.autoUpdateIgnoredVersionName = update.ignoreKey
                         onSkipVersion?.invoke()
                     },
                     PopupAction(role = PopupActionRole.NEUTRAL, text = "上一版", dismissOnClick = false) {
@@ -105,6 +105,7 @@ object ApkUpdateFlow {
         activity: ComponentActivity,
         latestVersionHint: String? = null,
         apkUrl: String? = null,
+        latestUpdate: ApkUpdater.RemoteUpdate? = null,
         onResolved: ((latestVersion: String, isNewer: Boolean) -> Unit)? = null,
     ): Job? {
         if (activeJob?.isActive == true) {
@@ -133,8 +134,11 @@ object ApkUpdateFlow {
             activity.lifecycleScope.launch {
                 try {
                     val currentVersion = BuildConfig.VERSION_NAME
-                    val latestVersion = latestVersionHint ?: ApkUpdater.fetchLatestUpdate().versionName
-                    val isNewer = ApkUpdater.isRemoteNewer(latestVersion, currentVersion)
+                    val resolvedUpdate = latestUpdate ?: if (latestVersionHint == null) ApkUpdater.fetchLatestUpdate() else null
+                    val latestVersion = latestVersionHint ?: resolvedUpdate?.versionName ?: currentVersion
+                    val isNewer =
+                        resolvedUpdate?.let { ApkUpdater.isRemoteNewer(it, currentVersion) }
+                            ?: ApkUpdater.isRemoteNewer(latestVersion, currentVersion)
                     onResolved?.invoke(latestVersion, isNewer)
                     if (!isNewer && apkUrl == null) {
                         popup?.dismiss()
@@ -149,7 +153,7 @@ object ApkUpdateFlow {
                     val apkFile =
                         ApkUpdater.downloadApkToCache(
                             context = activity,
-                            url = apkUrl ?: latestVersionHint?.let(ApkUpdater::apkUrlFor) ?: ApkUpdater.TEST_APK_URL,
+                            url = apkUrl ?: resolvedUpdate?.let { ApkUpdater.apkUrlFor(it) } ?: latestVersionHint?.let { ApkUpdater.apkUrlFor(it) } ?: ApkUpdater.TEST_APK_URL,
                         ) { dlState ->
                             when (dlState) {
                                 ApkUpdater.Progress.Connecting -> {

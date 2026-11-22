@@ -34,8 +34,23 @@ jobs:
           clean_version="${INPUT_VERSION_NAME#v}"
           clean_version="${clean_version%-api19}"
           version_name="${clean_version}-api19"
+          if [[ ! "$clean_version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "Invalid semantic version: $clean_version" >&2
+            exit 1
+          fi
+          base_version_code=$((10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]} * 1000 + 10#${BASH_REMATCH[3]}))
+          version_code=$((base_version_code * 1000))
+          test_build_number="${GITHUB_RUN_NUMBER}"
+          if [[ ! "$test_build_number" =~ ^[0-9]+$ || "$test_build_number" -lt 1 || "$test_build_number" -ge 1000 ]]; then
+            echo "Test build number must be between 1 and 999: $test_build_number" >&2
+            exit 1
+          fi
+          test_version_code=$((version_code + test_build_number))
           echo "CLEAN_VERSION=${clean_version}" >> "$GITHUB_ENV"
           echo "API19_VERSION_NAME=${version_name}" >> "$GITHUB_ENV"
+          echo "API19_VERSION_CODE=${version_code}" >> "$GITHUB_ENV"
+          echo "API19_TEST_VERSION_CODE=${test_version_code}" >> "$GITHUB_ENV"
+          echo "API19_TEST_BUILD_NUMBER=${test_build_number}" >> "$GITHUB_ENV"
       - name: Mark API19 app label
         run: |
           set -euo pipefail
@@ -49,7 +64,7 @@ jobs:
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleKitkatRelease -PversionName="$API19_VERSION_NAME"
+        run: ./gradlew :app:assembleKitkatRelease -PversionName="$API19_VERSION_NAME" -PversionCode="$API19_VERSION_CODE" -PupdateChannel=formal
       - name: Verify release signing
         run: |
           set -euo pipefail
@@ -57,6 +72,19 @@ jobs:
           apksigner="$(find "$sdk_root/build-tools" -type f -name apksigner -perm -u+x | sort -V | tail -n 1)"
           test -x "$apksigner"
           "$apksigner" verify --verbose app/build/outputs/apk/kitkat/release/app-kitkat-release.apk
+      - name: Preserve formal APK
+        run: |
+          set -euo pipefail
+          cp app/build/outputs/apk/kitkat/release/app-kitkat-release.apk "$RUNNER_TEMP/blbl-api19-formal.apk"
+          cp app/build/outputs/mapping/kitkatRelease/mapping.txt "$RUNNER_TEMP/blbl-api19-formal-mapping.txt"
+      - name: Build API19 test rolling APK
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleKitkatRelease \
+            -PversionName="$API19_VERSION_NAME" \
+            -PversionCode="$API19_TEST_VERSION_CODE" \
+            -PupdateChannel=test
+          cp app/build/outputs/apk/kitkat/release/app-kitkat-release.apk "$RUNNER_TEMP/blbl-api19-test.apk"
       - name: Archive release mapping
         env:
           VERSION_NAME: ${{ inputs.version_name }}
@@ -64,7 +92,7 @@ jobs:
           set -euo pipefail
           CLEAN_VERSION="${VERSION_NAME#v}"
           CLEAN_VERSION="${CLEAN_VERSION%-api19}"
-          MAPPING_SOURCE="app/build/outputs/mapping/kitkatRelease/mapping.txt"
+          MAPPING_SOURCE="$RUNNER_TEMP/blbl-api19-formal-mapping.txt"
           test -s "${MAPPING_SOURCE}"
           DOWNLOAD_MAPPING="app/build/outputs/mapping/kitkatRelease/blbl-${CLEAN_VERSION}-api19-mapping.txt"
           cp "${MAPPING_SOURCE}" "${DOWNLOAD_MAPPING}"
@@ -110,7 +138,7 @@ jobs:
             exit 1
           fi
 
-          APK_PATH="app/build/outputs/apk/kitkat/release/app-kitkat-release.apk"
+          APK_PATH="$RUNNER_TEMP/blbl-api19-formal.apk"
           printf '%s' "${CLEAN_VERSION}" > version-api19
           aws s3 cp "version-api19" "s3://${R2_BUCKET}/${KEY_PREFIX}version-api19" --endpoint-url "${ENDPOINT}" --content-type "text/plain" --cache-control "no-cache"
           aws s3 cp "CHANGELOG.md" "s3://${R2_BUCKET}/${KEY_PREFIX}CHANGELOG.md" --endpoint-url "${ENDPOINT}" --content-type "text/markdown; charset=utf-8" --cache-control "no-cache"
@@ -120,7 +148,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: app-api19-release-apk
-          path: app/build/outputs/apk/kitkat/release/app-kitkat-release.apk
+          path: ${{ runner.temp }}/blbl-api19-formal.apk
       - name: Publish API19 release APK to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -128,7 +156,8 @@ jobs:
         run: |
           set -euo pipefail
           BUILD_SHA="$(git rev-parse HEAD)"
-          APK_PATH="app/build/outputs/apk/kitkat/release/app-kitkat-release.apk"
+          APK_PATH="$RUNNER_TEMP/blbl-api19-formal.apk"
+          TEST_APK_PATH="$RUNNER_TEMP/blbl-api19-test.apk"
           VERSIONED_APK="app/build/outputs/apk/kitkat/release/blbl-android-${CLEAN_VERSION}-api19-release.apk"
           LATEST_APK="app/build/outputs/apk/kitkat/release/blbl-latest-api19-release.apk"
           RELEASE_TAG="v${CLEAN_VERSION}-api19"
@@ -157,7 +186,18 @@ jobs:
           # latest signed manual release. This rolling tag remains a prerelease test build.
           ROLLING_TAG="api19-latest"
           ROLLING_APK="app/build/outputs/apk/kitkat/release/blbl-api19-kitkat-latest.apk"
-          cp "$APK_PATH" "$ROLLING_APK"
+          ROLLING_MANIFEST="app/build/outputs/apk/kitkat/release/blbl-api19-kitkat-latest.json"
+          cp "$TEST_APK_PATH" "$ROLLING_APK"
+          jq -n \
+            --arg channel "test" \
+            --arg version_name "${API19_VERSION_NAME}" \
+            --argjson version_code "${API19_TEST_VERSION_CODE}" \
+            --argjson build_number "${API19_TEST_BUILD_NUMBER}" \
+            --arg commit "${BUILD_SHA}" \
+            --arg apk_url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${ROLLING_TAG}/blbl-api19-kitkat-latest.apk" \
+            --arg changelog "测试滚动构建，来自正式签名包 ${API19_VERSION_NAME}" \
+            '{channel: $channel, version_name: $version_name, version_code: $version_code, build_number: $build_number, commit: $commit, apk_url: $apk_url, changelog: $changelog}' \
+            > "$ROLLING_MANIFEST"
           if gh release view "$ROLLING_TAG" >/dev/null 2>&1; then
             gh release edit "$ROLLING_TAG" \
               --title "Blbl API19 测试构建" \
@@ -177,4 +217,4 @@ jobs:
           gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${ROLLING_RELEASE_ID}" \
             -F prerelease=true \
             -f make_latest=false >/dev/null
-          gh release upload "$ROLLING_TAG" "$ROLLING_APK" --clobber
+          gh release upload "$ROLLING_TAG" "$ROLLING_APK" "$ROLLING_MANIFEST" --clobber

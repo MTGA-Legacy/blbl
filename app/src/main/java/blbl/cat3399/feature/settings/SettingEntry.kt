@@ -111,6 +111,7 @@ enum class SettingId(
     ExportLogs("export_logs"),
     UploadLogs("upload_logs"),
     AutoUpdateCheckEnabled("auto_update_check_enabled"),
+    UpdateChannel("update_channel"),
     CheckUpdate("check_update"),
 
     // 设备信息

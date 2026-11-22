@@ -280,8 +280,8 @@ object ApkUpdater {
         return if (isApi19Flavor) {
             "https://github.com/MTGA-Legacy/blbl/releases/download/v$cleanVersion-api19/blbl-android-$cleanVersion-api19-release.apk"
         } else {
-            val channel = if (BuildConfig.DEBUG) "debug" else "release"
-            "https://cat3399.top/blbl/blbl-$cleanVersion-$channel.apk"
+            val buildChannel = if (BuildConfig.DEBUG) "debug" else "release"
+            "https://cat3399.top/blbl/blbl-$cleanVersion-$buildChannel.apk"
         }
     }
 

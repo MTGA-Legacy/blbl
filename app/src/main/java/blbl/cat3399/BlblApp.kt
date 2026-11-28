@@ -7,6 +7,7 @@ import blbl.cat3399.core.log.CrashTracker
 import blbl.cat3399.core.emote.ReplyEmotePanelRepository
 import blbl.cat3399.core.net.BiliClient
 import blbl.cat3399.core.net.WebCookieMaintainer
+import blbl.cat3399.core.remote.RemoteControlManager
 import blbl.cat3399.core.util.DeviceAbi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,10 +16,13 @@ import kotlinx.coroutines.launch
 
 class BlblApp : MultiDexApplication() {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    lateinit var remoteControl: RemoteControlManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
         instance = this
+        remoteControl = RemoteControlManager(this)
         AppLog.init(this)
         CrashTracker.install(this)
         AppLog.i(

@@ -15,6 +15,13 @@
     <string name="custom_page_empty">当前没有可用内容</string>
     <string name="tab_settings">设置</string>
     <string name="sidebar_login">登录</string>
+    <string name="remote_control">手机遥控器</string>
+    <string name="remote_control_short">遥控</string>
+    <string name="remote_control_title">手机遥控器</string>
+    <string name="remote_control_stop">停止服务</string>
+    <string name="remote_control_close">关闭</string>
+    <string name="remote_control_start_failed">无法启动遥控服务，请确认端口 18080 未被占用。</string>
+    <string name="remote_control_scan_hint">请用手机扫描二维码，或在同一局域网打开下面的地址：</string>
 
     <string name="my_tab_history">历史</string>
     <string name="my_tab_fav">收藏</string>

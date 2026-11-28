@@ -16,6 +16,23 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
+        <TextView
+            android:id="@+id/btn_remote_control"
+            android:layout_width="@dimen/sidebar_login_size"
+            android:layout_height="@dimen/sidebar_login_size"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="@dimen/sidebar_user_margin_top"
+            android:background="@drawable/blbl_login_circle_bg"
+            android:clickable="true"
+            android:contentDescription="@string/remote_control"
+            android:focusable="true"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:stateListAnimator="@animator/blbl_focus_scale"
+            android:text="@string/remote_control_short"
+            android:textColor="?attr/blblOnPageBackdrop"
+            android:textSize="@dimen/sidebar_login_text_size" />
+
         <com.google.android.material.imageview.ShapeableImageView
             android:id="@+id/iv_sidebar_user"
             android:layout_width="@dimen/sidebar_user_size"

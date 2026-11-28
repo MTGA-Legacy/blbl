@@ -2,14 +2,22 @@ package blbl.cat3399.core.ui
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.os.BadParcelableException
 import android.os.Bundle
 import android.os.Build
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import androidx.appcompat.app.AppCompatActivity
 import blbl.cat3399.core.log.AppLog
+import blbl.cat3399.core.remote.RemoteCommandHost
+import blbl.cat3399.core.remote.RemoteControlManager
 import blbl.cat3399.core.theme.ThemePresets
+import blbl.cat3399.ui.MainActivity
 
-open class BaseActivity : AppCompatActivity() {
+open class BaseActivity : AppCompatActivity(), RemoteCommandHost {
     private var createdUiScaleFactor: Float? = null
     private var pendingUiScaleRecreate: Boolean = false
     protected var restoredState: Bundle? = null
@@ -40,6 +48,41 @@ open class BaseActivity : AppCompatActivity() {
     protected open fun shouldRecreateOnUiScaleChange(): Boolean = true
 
     protected open fun shouldApplyThemePreset(): Boolean = true
+
+    override fun handleRemoteKey(keyCode: Int): Boolean {
+        val now = SystemClock.uptimeMillis()
+        val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0)
+        val up = KeyEvent(now, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, keyCode, 0)
+        dispatchKeyEvent(down)
+        dispatchKeyEvent(up)
+        return true
+    }
+
+    override fun handleRemoteText(text: String): Boolean {
+        val focused = currentFocus
+        val editText = focused as? EditText ?: return false
+        editText.setText(text)
+        editText.setSelection(editText.text?.length ?: 0)
+        return true
+    }
+
+    override fun handleRemoteSubmit(): Boolean {
+        val editText = currentFocus as? EditText ?: return false
+        val action = editText.imeOptions and EditorInfo.IME_MASK_ACTION
+        val resolvedAction = if (action == EditorInfo.IME_ACTION_NONE) EditorInfo.IME_ACTION_DONE else action
+        editText.onEditorAction(resolvedAction)
+        return true
+    }
+
+    override fun handleRemoteHome(): Boolean {
+        if (isFinishing || isDestroyed) return false
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(RemoteControlManager.EXTRA_HOME_REQUEST, true),
+        )
+        return true
+    }
 
     private fun sanitizeSavedInstanceState(savedInstanceState: Bundle?): Bundle? {
         val state = savedInstanceState ?: return null

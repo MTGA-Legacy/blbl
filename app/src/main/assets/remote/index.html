@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#121212">
+  <title>Blbl 遥控器</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; min-height: 100vh; background: #121212; color: #f5f5f5; display: flex; justify-content: center; }
+    main { width: min(92vw, 440px); padding: 24px 0 40px; }
+    h1 { font-size: 24px; margin: 0 0 8px; }
+    #state { color: #aeb4c0; min-height: 24px; margin-bottom: 18px; }
+    .input { display: flex; gap: 8px; margin: 0 0 18px; }
+    input { flex: 1; min-width: 0; min-height: 48px; box-sizing: border-box; padding: 0 12px; border: 1px solid #4a4e59; border-radius: 12px; background: #1c1e24; color: #fff; font-size: 17px; }
+    .input button { min-height: 48px; padding: 0 16px; }
+    .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    button { min-height: 58px; border: 0; border-radius: 16px; background: #282b33; color: #fff; font-size: 18px; touch-action: manipulation; }
+    button:active { background: #575d6b; transform: scale(.98); }
+    .secondary { margin-top: 18px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Blbl 遥控器</h1>
+    <div id="state">已连接电视</div>
+        <form class="input" id="text-form">
+          <input id="text-input" autocomplete="off" placeholder="输入文字后发送到电视" />
+          <button type="submit">发送</button>
+          <button type="button" id="submit-input">提交</button>
+        </form>
+    <section class="pad">
+      <button data-key="back">返回</button><button data-key="home">主页</button><button data-key="play">播放/暂停</button>
+      <button data-key="enter">回车/确定</button><span></span><span></span>
+      <span></span><button data-key="up">上</button><span></span>
+      <button data-key="left">左</button><button data-key="ok">确认</button><button data-key="right">右</button>
+      <span></span><button data-key="down">下</button><span></span>
+    </section>
+    <section class="pad secondary">
+      <button data-key="volume_down">音量−</button><button data-key="mute">静音</button><button data-key="volume_up">音量＋</button>
+    </section>
+  </main>
+  <script>
+    const token = '__REMOTE_TOKEN__';
+    const state = document.getElementById('state');
+    const textInput = document.getElementById('text-input');
+    async function send(key) {
+      state.textContent = '发送中…';
+      try {
+        const response = await fetch('/api/command?token=' + encodeURIComponent(token) + '&key=' + encodeURIComponent(key), { method: 'POST' });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        state.textContent = '已连接电视';
+      } catch (error) {
+        state.textContent = '连接失败，请确认电视和手机在同一网络';
+      }
+    }
+    document.querySelectorAll('[data-key]').forEach(button => {
+      button.addEventListener('click', () => send(button.dataset.key));
+    });
+    document.getElementById('text-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      state.textContent = '发送中…';
+      try {
+        const response = await fetch('/api/text?token=' + encodeURIComponent(token) + '&text=' + encodeURIComponent(textInput.value), { method: 'POST' });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        state.textContent = '已发送';
+      } catch (error) {
+        state.textContent = '发送失败，请先让电视上的输入框获得焦点';
+      }
+    });
+    document.getElementById('submit-input').addEventListener('click', async () => {
+      state.textContent = '提交中…';
+      try {
+        const response = await fetch('/api/submit?token=' + encodeURIComponent(token), { method: 'POST' });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        state.textContent = '已提交';
+      } catch (error) {
+        state.textContent = '提交失败，请确认电视上的输入框已获得焦点';
+      }
+    });
+  </script>
+</body>
+</html>

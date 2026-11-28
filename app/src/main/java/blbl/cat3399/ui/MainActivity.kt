@@ -1,5 +1,7 @@
 package blbl.cat3399.ui
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -10,6 +12,8 @@ import android.view.ViewGroup
 import android.view.ViewGroup.MarginLayoutParams
 import android.view.ViewTreeObserver
 import android.widget.TextView
+import android.widget.ImageView
+import android.widget.LinearLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.lifecycle.Lifecycle
@@ -21,6 +25,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import androidx.recyclerview.widget.SimpleItemAnimator
 import blbl.cat3399.BuildConfig
+import blbl.cat3399.BlblApp
 import blbl.cat3399.R
 import blbl.cat3399.core.account.AccountSessionStore
 import blbl.cat3399.core.api.BiliApi
@@ -28,6 +33,8 @@ import blbl.cat3399.core.log.AppLog
 import blbl.cat3399.core.log.CrashTracker
 import blbl.cat3399.core.net.BiliClient
 import blbl.cat3399.core.prefs.AppPrefs
+import blbl.cat3399.core.remote.RemoteCommandHost
+import blbl.cat3399.core.remote.RemoteControlManager
 import blbl.cat3399.core.tv.RemoteKeys
 import blbl.cat3399.core.ui.AppToast
 import blbl.cat3399.core.ui.BaseActivity
@@ -39,6 +46,10 @@ import blbl.cat3399.core.ui.cloneInUserScale
 import blbl.cat3399.core.ui.dispatchToAncestorDpadItemKeyHandler
 import blbl.cat3399.core.ui.popup.AppPopup
 import blbl.cat3399.core.ui.popup.PopupHandle
+import blbl.cat3399.core.ui.popup.PopupAction
+import blbl.cat3399.core.ui.popup.PopupActionRole
+import blbl.cat3399.core.ui.popup.PopupHost
+import blbl.cat3399.core.ui.popup.PopupModalSizing
 import blbl.cat3399.core.update.ApkUpdateFlow
 import blbl.cat3399.core.update.ApkUpdater
 import blbl.cat3399.databinding.ActivityMainBinding
@@ -52,10 +63,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.MultiFormatWriter
 import java.lang.ref.WeakReference
 import java.util.Locale
 
-class MainActivity : BaseActivity(), SidebarFocusHost {
+class MainActivity : BaseActivity(), SidebarFocusHost, RemoteCommandHost {
     private enum class UserInfoOverlayMode {
         PROFILE,
         ACCOUNT_SWITCH,
@@ -100,6 +114,7 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
     private val dpadDownFocusGuardSnapshots = java.util.WeakHashMap<ViewGroup, FocusabilitySnapshot>()
 
     private var baseUserInfoCardWidth: Int? = null
+    private var remoteControlPopup: PopupHandle? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -115,6 +130,7 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
         initUserInfoOverlay()
 
         binding.btnSidebarLogin.setOnClickListener { openQrLogin() }
+        binding.btnRemoteControl.setOnClickListener { showRemoteControl() }
         binding.ivSidebarUser.setOnClickListener {
             if (!BiliClient.cookies.hasSessData()) {
                 openQrLogin()
@@ -194,6 +210,9 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
         refreshSidebarUser()
         showFirstLaunchDisclaimerIfNeeded()
         maybeStartAutoUpdateCheck()
+        if (intent.getBooleanExtra(RemoteControlManager.EXTRA_HOME_REQUEST, false)) {
+            handleRemoteHome()
+        }
     }
 
     private fun resolveLaunchNavId(): Int {
@@ -224,6 +243,14 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
         showAutoUpdatePromptIfReady()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(RemoteControlManager.EXTRA_HOME_REQUEST, false)) {
+            handleRemoteHome()
+        }
+    }
+
     override fun onPause() {
         val focused = currentFocus
         pausedFocusedView = focused?.let { WeakReference(it) }
@@ -239,6 +266,8 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
     }
 
     override fun onDestroy() {
+        remoteControlPopup?.dismiss()
+        remoteControlPopup = null
         focusListener?.let { binding.root.viewTreeObserver.removeOnGlobalFocusChangeListener(it) }
         focusListener = null
         super.onDestroy()
@@ -860,6 +889,117 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
         startActivity(Intent(this, QrLoginActivity::class.java))
     }
 
+    override fun handleRemoteHome(): Boolean {
+        if (isFinishing || isDestroyed) return false
+        runOnUiThread {
+            PopupHost.peek(this)?.takeIf { it.hasModalView() }?.dismissModal()
+            if (isValidRootNavId(SidebarNavAdapter.ID_HOME)) {
+                navAdapter.select(SidebarNavAdapter.ID_HOME, trigger = true)
+            }
+        }
+        return true
+    }
+
+    private fun showRemoteControl() {
+        if (remoteControlPopup?.isShowing == true) return
+        val info = BlblApp.instance.remoteControl.start()
+        if (info == null) {
+            AppPopup.message(
+                context = this,
+                title = getString(R.string.remote_control_title),
+                message = getString(R.string.remote_control_start_failed),
+            )
+            return
+        }
+
+        val qr = createQrBitmap(info.url, size = 360)
+        remoteControlPopup =
+            AppPopup.custom(
+                context = this,
+                title = getString(R.string.remote_control_title),
+                actions =
+                    listOf(
+                        PopupAction(
+                            role = PopupActionRole.NEGATIVE,
+                            text = getString(R.string.remote_control_stop),
+                        ) {
+                            BlblApp.instance.remoteControl.stop()
+                        },
+                        PopupAction(
+                            role = PopupActionRole.POSITIVE,
+                            text = getString(R.string.remote_control_close),
+                        ),
+                    ),
+                preferredActionRole = PopupActionRole.POSITIVE,
+                modalSizing = PopupModalSizing(widthRatio = 0.82f, maxWidthDp = 520f, maxHeightRatio = 0.92f),
+                onDismiss = { remoteControlPopup = null },
+            ) { dialogContext ->
+                LinearLayout(dialogContext).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+
+                    addView(
+                        ImageView(dialogContext).apply {
+                            setImageBitmap(qr)
+                            setBackgroundColor(Color.WHITE)
+                            setPadding(dp(12f), dp(12f), dp(12f), dp(12f))
+                            contentDescription = getString(R.string.remote_control_title)
+                        },
+                        LinearLayout.LayoutParams(dp(330f), dp(330f)),
+                    )
+                    addView(
+                        TextView(dialogContext).apply {
+                            text = getString(R.string.remote_control_scan_hint)
+                            setTextColor(resolveThemeColor(android.R.attr.textColorPrimary))
+                            textSize = 14f
+                            gravity = android.view.Gravity.CENTER
+                            setPadding(0, dp(12f), 0, 0)
+                        },
+                        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+                    )
+                    addView(
+                        TextView(dialogContext).apply {
+                            text = info.url
+                            setTextColor(resolveThemeColor(android.R.attr.textColorPrimary))
+                            textSize = 12f
+                            gravity = android.view.Gravity.CENTER
+                            setPadding(0, dp(6f), 0, 0)
+                        },
+                        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+                    )
+                }
+            }
+    }
+
+    private fun createQrBitmap(content: String, size: Int): Bitmap {
+        val matrix =
+            MultiFormatWriter().encode(
+                content,
+                BarcodeFormat.QR_CODE,
+                size,
+                size,
+                mapOf(EncodeHintType.MARGIN to 1),
+            )
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        for (x in 0 until size) {
+            for (y in 0 until size) {
+                bitmap.setPixel(x, y, if (matrix[x, y]) Color.BLACK else Color.WHITE)
+            }
+        }
+        return bitmap
+    }
+
+    private fun resolveThemeColor(attribute: Int): Int {
+        val typed = android.util.TypedValue()
+        theme.resolveAttribute(attribute, typed, true)
+        return if (typed.resourceId != 0) getColorCompat(typed.resourceId) else typed.data
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getColorCompat(resourceId: Int): Int {
+        return if (Build.VERSION.SDK_INT >= 23) getColor(resourceId) else resources.getColor(resourceId)
+    }
+
     private fun shouldFinishOnBackPress(): Boolean {
         val now = SystemClock.uptimeMillis()
         val isSecond = now - lastBackAtMs <= BACK_DOUBLE_PRESS_WINDOW_MS
@@ -1357,8 +1497,23 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
     private fun moveSidebarFocus(up: Boolean): Boolean {
         val focused = currentFocus ?: return false
 
-        val movingToNav = !up && (focused == binding.ivSidebarUser || focused == binding.btnSidebarLogin)
-        if (movingToNav) return focusSidebarFirstNav()
+        if (focused == binding.btnRemoteControl) {
+            if (up) return true
+            if (binding.ivSidebarUser.visibility == View.VISIBLE) {
+                binding.ivSidebarUser.requestFocus()
+            } else {
+                binding.btnSidebarLogin.requestFocus()
+            }
+            return true
+        }
+
+        if (focused == binding.ivSidebarUser || focused == binding.btnSidebarLogin) {
+            if (up) {
+                binding.btnRemoteControl.requestFocus()
+                return true
+            }
+            return focusSidebarFirstNav()
+        }
 
         if (focused == binding.btnSidebarSettings) {
             if (!up) return true
@@ -1379,11 +1534,7 @@ class MainActivity : BaseActivity(), SidebarFocusHost {
             if (pos > 0) {
                 focusSidebarNavAt(pos - 1)
             } else {
-                if (binding.ivSidebarUser.visibility == View.VISIBLE) {
-                    binding.ivSidebarUser.requestFocus()
-                } else if (binding.btnSidebarLogin.visibility == View.VISIBLE) {
-                    binding.btnSidebarLogin.requestFocus()
-                }
+                binding.btnRemoteControl.requestFocus()
                 true
             }
         } else {

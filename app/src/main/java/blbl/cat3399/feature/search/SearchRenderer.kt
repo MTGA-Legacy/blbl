@@ -375,7 +375,7 @@ class SearchRenderer internal constructor(
             // Only treat explicit IME "search" action as a search trigger.
             // Hardware DPAD/ENTER should not trigger search directly on the input.
             val isImeSearchAction = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
-            if (imeEditMode && isImeSearchAction) {
+            if (isImeSearchAction) {
                 interactor.performSearch()
                 true
             } else {

@@ -3491,7 +3491,7 @@ class PlayerActivity : BaseActivity() {
                 )
                 playStream.durationMs?.let { currentViewDurationMs = it }
                 showRiskControlBypassHintIfNeeded(playStream)
-                lastAvailableQns = parseDashVideoQnList(playStream)
+                lastAvailableQns = parseSelectableVideoQnList(playStream, constraints = playbackConstraints)
                 lastAvailableAudioIds = parseDashAudioIdList(playStream, constraints = playbackConstraints)
                 logPlayUrlTrackSummary(source = "reload", stream = playStream, constraints = playbackConstraints)
                 if (engine.kind == PlayerEngineKind.IjkPlayer && playable !is Playable.Dash) {
@@ -3988,6 +3988,17 @@ class PlayerActivity : BaseActivity() {
             .map { it.qn }
             .distinct()
             .sortedBy { qnRank(it) }
+
+    /** Keep the player menu populated for progressive or video-only responses too. */
+    internal fun parseSelectableVideoQnList(stream: VideoPlayStream, constraints: PlaybackConstraints = PlaybackConstraints()): List<Int> {
+        val dashQns = parseSelectableDashVideoQnList(stream, constraints)
+        if (dashQns.isNotEmpty()) return dashQns
+        return stream.supportFormats
+            .map { it.quality }
+            .filter { it > 0 }
+            .distinct()
+            .sortedBy { qnRank(it) }
+    }
 
     internal fun parseSelectableDashVideoQnList(stream: VideoPlayStream, constraints: PlaybackConstraints): List<Int> =
         stream.dash

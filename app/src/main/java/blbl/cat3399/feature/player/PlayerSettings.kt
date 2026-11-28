@@ -707,37 +707,31 @@ private fun PlayerActivity.refreshSettingsPanel() {
 }
 
 internal fun PlayerActivity.showResolutionDialog() {
-    // Follow docs: qn list for resolution/framerate.
-    // Keep the full list so user can force-pick even if the server later falls back.
-    val docQns = PlaybackSettingChoices.resolutionQns
-    val available = lastAvailableQns.toSet()
+    // Use the current response when available; keep the legacy list for progressive responses
+    // whose API payload does not expose selectable DASH representations.
+    val options = lastAvailableQns.ifEmpty { PlaybackSettingChoices.resolutionQns }
     val currentQn = selectedResolutionQn()
-    val currentIndex = docQns.indexOfFirst { it == currentQn }.takeIf { it >= 0 } ?: 0
+    val currentIndex = options.indexOf(currentQn).takeIf { it >= 0 } ?: 0
     showSettingsChoiceDialog(
         title = "画质",
-        options = docQns,
+        options = options,
         checkedIndex = currentIndex,
-        label = { qn ->
-            val text = qnLabel(qn)
-            if (available.contains(qn)) "${text}（可用）" else text
-        },
+        label = ::qnLabel,
     ) { qn -> applyResolutionSetting(qn) }
 }
 
 internal fun PlayerActivity.showAudioDialog() {
-    val docIds = PlaybackSettingChoices.audioTrackIds
-    val available = lastAvailableAudioIds.toSet()
+    // Progressive playback has no separate audio catalogue, so preserve the legacy choices
+    // instead of showing an empty dialog.
+    val options = lastAvailableAudioIds.ifEmpty { PlaybackSettingChoices.audioTrackIds }
     val currentId = selectedAudioTrackId()
-    val currentIndex = docIds.indexOfFirst { it == currentId }.takeIf { it >= 0 } ?: 0
+    val currentIndex = options.indexOf(currentId).takeIf { it >= 0 } ?: 0
 
     showSettingsChoiceDialog(
         title = "音质",
-        options = docIds,
+        options = options,
         checkedIndex = currentIndex,
-        label = { id ->
-            val text = audioLabel(id)
-            if (available.contains(id)) "${text}（可用）" else text
-        },
+        label = ::audioLabel,
     ) { id -> applyAudioTrackSetting(id) }
 }
 

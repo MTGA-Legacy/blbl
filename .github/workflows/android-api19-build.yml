@@ -200,6 +200,13 @@ jobs:
             -f make_latest=false >/dev/null
 
           gh release upload "$release_tag" "$asset_path" "$manifest_path" --clobber
+          # Fail the job if the public rolling release does not expose the exact assets
+          # consumed by ApkUpdater. This keeps a successful Action from publishing a stale
+          # or differently named APK that the app cannot download.
+          release_check="$(gh release view "$release_tag" --json isPrerelease,assets \
+            | jq -r --arg apk "$asset_name" --arg manifest "$manifest_name" \
+              '.isPrerelease and ([.assets[].name] | index($apk)) and ([.assets[].name] | index($manifest))')"
+          test "$release_check" = true
           {
             echo "## Public APK"
             echo

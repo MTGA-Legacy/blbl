@@ -134,7 +134,12 @@ object ApkUpdateFlow {
             activity.lifecycleScope.launch {
                 try {
                     val currentVersion = BuildConfig.VERSION_NAME
-                    val resolvedUpdate = latestUpdate ?: if (latestVersionHint == null) ApkUpdater.fetchLatestUpdate() else null
+                    val resolvedUpdate =
+                        latestUpdate ?: if (latestVersionHint == null) {
+                            ApkUpdater.fetchLatestUpdate(ApkUpdater.currentChannel())
+                        } else {
+                            null
+                        }
                     val latestVersion = latestVersionHint ?: resolvedUpdate?.versionName ?: currentVersion
                     val isNewer =
                         resolvedUpdate?.let { ApkUpdater.isRemoteNewer(it, currentVersion) }

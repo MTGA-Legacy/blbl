@@ -45,7 +45,7 @@
         android:id="@+id/iv_qr"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:background="?attr/colorSurface"
+        android:background="@android:color/white"
         android:padding="6dp"
         android:scaleType="fitCenter"
         app:layout_constraintBottom_toTopOf="@id/guideline_bottom"

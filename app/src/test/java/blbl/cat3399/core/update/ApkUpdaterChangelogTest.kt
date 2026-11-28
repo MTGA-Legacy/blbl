@@ -46,4 +46,23 @@ class ApkUpdaterChangelogTest {
         assertEquals("0.3.1", update.versionName)
         assertTrue(update.changelog.contains("新版本"))
     }
+
+    @Test
+    fun testUpdate_should_display_commit_and_compare_build_code() {
+        val update =
+            ApkUpdater.RemoteUpdate(
+                versionName = "0.1.29-api19-test.38-2a535ab",
+                changelog = "测试构建",
+                channel = ApkUpdater.UpdateChannel.TEST,
+                versionCode = 1029038,
+                testBuildNumber = 38,
+                commit = "2a535abab75bcb3440fb29b113b838817074db83",
+            )
+
+        assertEquals("0.1.29-api19-test.38-2a535ab", update.versionName)
+        assertEquals("2a535abab75bcb3440fb29b113b838817074db83", update.commit)
+        assertEquals("0.1.29-api19-test.38-2a535ab（测试构建 #38 · 2a535ab）", update.displayVersionName)
+        assertTrue(ApkUpdater.isRemoteNewer(update, "0.1.29-api19-kitkat", 1029037))
+        assertFalse(ApkUpdater.isRemoteNewer(update, "0.1.29-api19-kitkat", 1029038))
+    }
 }

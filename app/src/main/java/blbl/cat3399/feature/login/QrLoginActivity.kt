@@ -201,7 +201,9 @@ class QrLoginActivity : BaseActivity() {
     }
 
     private fun makeQr(text: String, size: Int): Bitmap {
-        val hints = mapOf(EncodeHintType.MARGIN to 0)
+        // Older QR readers need a continuous white quiet zone around the three
+        // black finder patterns. Keep the standard four-module margin.
+        val hints = mapOf(EncodeHintType.MARGIN to 4)
         val matrix: BitMatrix = MultiFormatWriter().encode(text, BarcodeFormat.QR_CODE, size, size, hints)
         val pixels = IntArray(size * size)
         for (y in 0 until size) {

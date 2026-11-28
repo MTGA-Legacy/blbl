@@ -978,7 +978,7 @@ class MainActivity : BaseActivity(), SidebarFocusHost, RemoteCommandHost {
                 BarcodeFormat.QR_CODE,
                 size,
                 size,
-                mapOf(EncodeHintType.MARGIN to 1),
+                mapOf(EncodeHintType.MARGIN to 4),
             )
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         for (x in 0 until size) {
@@ -1117,7 +1117,7 @@ class MainActivity : BaseActivity(), SidebarFocusHost, RemoteCommandHost {
         autoUpdateCheckJob =
             lifecycleScope.launch {
                 try {
-                    val update = ApkUpdater.fetchLatestUpdate()
+                    val update = ApkUpdater.fetchLatestUpdate(ApkUpdater.currentChannel())
                     if (!ApkUpdater.isRemoteNewer(update, BuildConfig.VERSION_NAME)) return@launch
                     if (BiliClient.prefs.autoUpdateIgnoredVersionName == update.ignoreKey) return@launch
                     pendingAutoUpdate = update

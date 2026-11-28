@@ -46,8 +46,10 @@ jobs:
             exit 1
           fi
           test_version_code=$((version_code + test_build_number))
+          test_version_name="${version_name}-test.${test_build_number}-${GITHUB_SHA:0:7}"
           echo "CLEAN_VERSION=${clean_version}" >> "$GITHUB_ENV"
           echo "API19_VERSION_NAME=${version_name}" >> "$GITHUB_ENV"
+          echo "API19_TEST_VERSION_NAME=${test_version_name}" >> "$GITHUB_ENV"
           echo "API19_VERSION_CODE=${version_code}" >> "$GITHUB_ENV"
           echo "API19_TEST_VERSION_CODE=${test_version_code}" >> "$GITHUB_ENV"
           echo "API19_TEST_BUILD_NUMBER=${test_build_number}" >> "$GITHUB_ENV"
@@ -81,7 +83,7 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew :app:assembleKitkatRelease \
-            -PversionName="$API19_VERSION_NAME" \
+            -PversionName="$API19_TEST_VERSION_NAME" \
             -PversionCode="$API19_TEST_VERSION_CODE" \
             -PupdateChannel=test
           cp app/build/outputs/apk/kitkat/release/app-kitkat-release.apk "$RUNNER_TEMP/blbl-api19-test.apk"
@@ -190,11 +192,11 @@ jobs:
           cp "$TEST_APK_PATH" "$ROLLING_APK"
           jq -n \
             --arg channel "test" \
-            --arg version_name "${API19_VERSION_NAME}" \
+            --arg version_name "${API19_TEST_VERSION_NAME}" \
             --argjson version_code "${API19_TEST_VERSION_CODE}" \
             --argjson build_number "${API19_TEST_BUILD_NUMBER}" \
             --arg commit "${BUILD_SHA}" \
-            --arg apk_url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${ROLLING_TAG}/blbl-api19-kitkat-latest.apk" \
+            --arg apk_url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${ROLLING_TAG}/blbl-api19-kitkat-latest.apk?v=${API19_TEST_VERSION_CODE}" \
             --arg changelog "测试滚动构建，来自正式签名包 ${API19_VERSION_NAME}" \
             '{channel: $channel, version_name: $version_name, version_code: $version_code, build_number: $build_number, commit: $commit, apk_url: $apk_url, changelog: $changelog}' \
             > "$ROLLING_MANIFEST"

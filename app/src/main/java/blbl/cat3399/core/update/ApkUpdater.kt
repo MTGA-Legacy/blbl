@@ -115,11 +115,14 @@ object ApkUpdater {
         val apkUrl: String? = null,
         val versionCode: Int? = null,
         val testBuildNumber: Int? = null,
+        val commit: String? = null,
         val versions: List<RemoteUpdate> = emptyList(),
     ) {
         val displayVersionName: String
             get() =
-                if (channel == UpdateChannel.TEST && testBuildNumber != null) {
+                if (channel == UpdateChannel.TEST && testBuildNumber != null && !commit.isNullOrBlank()) {
+                    "$versionName（测试构建 #$testBuildNumber · ${commit.take(7)}）"
+                } else if (channel == UpdateChannel.TEST && testBuildNumber != null) {
                     "$versionName（测试构建 #$testBuildNumber）"
                 } else if (channel == UpdateChannel.TEST) {
                     "$versionName（测试版）"
@@ -202,8 +205,11 @@ object ApkUpdater {
     private fun fetchTestUpdateOnce(): RemoteUpdate {
         val req =
             Request.Builder()
-                .url(API19_TEST_MANIFEST_URL)
-                .header("Cache-Control", "no-cache")
+                // The rolling release reuses one asset name. A cache key prevents an
+                // older CDN response from hiding a newly published test manifest.
+                .url("$API19_TEST_MANIFEST_URL?t=${System.currentTimeMillis()}")
+                .header("Cache-Control", "no-cache, no-store")
+                .header("Pragma", "no-cache")
                 .get()
                 .build()
         val call = okHttp.newCall(req)
@@ -227,6 +233,7 @@ object ApkUpdater {
         check(parseVersion(versionName) != null) { "测试更新版本号无效" }
         val versionCode = json.optLong("version_code", -1L).takeIf { it in 1..Int.MAX_VALUE }?.toInt()
         val buildNumber = json.optLong("build_number", -1L).takeIf { it in 1..Int.MAX_VALUE }?.toInt()
+        val commit = json.optString("commit").trim().takeIf { it.isNotBlank() }
         val apkUrl = json.optString("apk_url").trim().takeIf { it.isNotBlank() } ?: API19_ROLLING_APK_URL
         return RemoteUpdate(
             versionName = versionName,
@@ -235,6 +242,7 @@ object ApkUpdater {
             apkUrl = apkUrl,
             versionCode = versionCode,
             testBuildNumber = buildNumber,
+            commit = commit,
         )
     }
 
@@ -305,9 +313,13 @@ object ApkUpdater {
         return VersionHeading(level = level, versionName = versionName)
     }
 
-    fun isRemoteNewer(update: RemoteUpdate, currentVersionName: String = BuildConfig.VERSION_NAME): Boolean {
+    fun isRemoteNewer(
+        update: RemoteUpdate,
+        currentVersionName: String = BuildConfig.VERSION_NAME,
+        currentVersionCode: Int = BuildConfig.VERSION_CODE,
+    ): Boolean {
         if (update.channel == UpdateChannel.TEST && update.versionCode != null) {
-            return update.versionCode > BuildConfig.VERSION_CODE
+            return update.versionCode > currentVersionCode
         }
         return isRemoteNewer(update.versionName, currentVersionName)
     }
@@ -332,7 +344,13 @@ object ApkUpdater {
         runCatching { part.delete() }
         runCatching { target.delete() }
 
-        val req = Request.Builder().url(url).get().build()
+        val downloadUrl =
+            if (isApi19Flavor && url == API19_ROLLING_APK_URL) {
+                "$url?t=${System.currentTimeMillis()}"
+            } else {
+                url
+            }
+        val req = Request.Builder().url(downloadUrl).get().build()
         val call = okHttp.newCall(req)
         val res = call.await()
         res.use { r ->

@@ -91,11 +91,13 @@ jobs:
             exit 1
           fi
           version_code=$((base_version_code * 1000 + test_build_number))
-          echo "API19_VERSION_NAME=${version_name}" >> "$GITHUB_ENV"
+          commit_short="${GITHUB_SHA:0:7}"
+          test_version_name="${version_name}-test.${test_build_number}-${commit_short}"
+          echo "API19_VERSION_NAME=${test_version_name}" >> "$GITHUB_ENV"
           echo "API19_VERSION_CODE=${version_code}" >> "$GITHUB_ENV"
           echo "API19_TEST_BUILD_NUMBER=${test_build_number}" >> "$GITHUB_ENV"
           ./gradlew :app:assembleKitkatRelease \
-            -PversionName="$version_name" \
+            -PversionName="$test_version_name" \
             -PversionCode="$version_code" \
             -PupdateChannel=test
 
@@ -165,7 +167,7 @@ jobs:
           asset_path="$RUNNER_TEMP/$asset_name"
           manifest_path="$RUNNER_TEMP/$manifest_name"
           cp "$apk" "$asset_path"
-          apk_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${release_tag}/${asset_name}"
+          apk_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${release_tag}/${asset_name}?v=${API19_VERSION_CODE}"
           jq -n \
             --arg channel "test" \
             --arg version_name "${API19_VERSION_NAME}" \

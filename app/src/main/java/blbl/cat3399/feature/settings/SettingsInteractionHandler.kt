@@ -2812,7 +2812,7 @@ class SettingsInteractionHandler(
         testUpdateCheckJob =
             activity.lifecycleScope.launch {
                 try {
-                    val update = ApkUpdater.fetchLatestUpdate()
+                    val update = ApkUpdater.fetchLatestUpdate(ApkUpdater.currentChannel())
                     val latest = update.displayVersionName
                     val current = BuildConfig.VERSION_NAME
                     state.testUpdateCheckState =

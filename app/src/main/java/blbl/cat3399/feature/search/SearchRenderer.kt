@@ -27,6 +27,7 @@ import blbl.cat3399.core.ui.requestFocusFirstItemOrSelfAfterRefresh
 import blbl.cat3399.core.ui.setDpadItemKeyHandler
 import blbl.cat3399.core.ui.showImeReliable
 import blbl.cat3399.core.ui.uiScaler
+import blbl.cat3399.core.remote.RemoteKeyDispatchContext
 import blbl.cat3399.databinding.FragmentSearchBinding
 import blbl.cat3399.feature.player.VideoCardPlaylistPage
 import blbl.cat3399.feature.video.buildPagedVideoCardPlaybackHandle
@@ -76,22 +77,39 @@ class SearchRenderer internal constructor(
 
                         when (keyCode) {
                             KeyEvent.KEYCODE_DPAD_UP -> {
-                                if (row != 0) return@setOnKeyListener false
+                                if (row != 0) {
+                                    focusKeyAt(pos - KEY_COLUMN_COUNT)
+                                    return@setOnKeyListener true
+                                }
                                 if (column < KEY_COLUMN_COUNT / 2) {
                                     binding.btnClear.requestFocus()
                                 } else {
                                     binding.btnBackspace.requestFocus()
                                 }
+                                true
                             }
 
                             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                                if (row != KEY_ROW_COUNT - 1) return@setOnKeyListener false
-                                binding.btnSearch.requestFocus()
+                                if (row != KEY_ROW_COUNT - 1) {
+                                    focusKeyAt(pos + KEY_COLUMN_COUNT)
+                                } else {
+                                    binding.btnSearch.requestFocus()
+                                }
+                                true
+                            }
+
+                            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                                if (column == 0) return@setOnKeyListener false
+                                focusKeyAt(pos - 1)
+                                true
                             }
 
                             KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                if (column != KEY_COLUMN_COUNT - 1) return@setOnKeyListener false
-                                focusMiddleOrHotFromKeyPosition(pos)
+                                if (column != KEY_COLUMN_COUNT - 1) {
+                                    focusKeyAt(pos + 1)
+                                } else {
+                                    focusMiddleOrHotFromKeyPosition(pos)
+                                }
                                 true
                             }
 
@@ -432,12 +450,40 @@ class SearchRenderer internal constructor(
             }
         }
         input.setOnKeyListener { _, keyCode, event ->
-            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            val remoteKey = RemoteKeyDispatchContext.isRemote()
+            if (event.action != KeyEvent.ACTION_DOWN) {
+                return@setOnKeyListener remoteKey &&
+                    keyCode in setOf(
+                        KeyEvent.KEYCODE_DPAD_CENTER,
+                        KeyEvent.KEYCODE_ENTER,
+                        KeyEvent.KEYCODE_NUMPAD_ENTER,
+                    )
+            }
+
+            // A remote command must keep the search field as a plain focus target. If a previous
+            // local interaction left the IME open, close that transient mode before navigating.
+            if (
+                remoteKey &&
+                    imeEditMode &&
+                    keyCode in setOf(
+                        KeyEvent.KEYCODE_DPAD_UP,
+                        KeyEvent.KEYCODE_DPAD_DOWN,
+                        KeyEvent.KEYCODE_DPAD_LEFT,
+                        KeyEvent.KEYCODE_DPAD_RIGHT,
+                        KeyEvent.KEYCODE_DPAD_CENTER,
+                        KeyEvent.KEYCODE_ENTER,
+                        KeyEvent.KEYCODE_NUMPAD_ENTER,
+                    )
+            ) {
+                exitImeEditMode()
+            }
+
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_CENTER,
                 KeyEvent.KEYCODE_ENTER,
                 KeyEvent.KEYCODE_NUMPAD_ENTER,
                 -> {
+                    if (remoteKey) return@setOnKeyListener true
                     if (imeEditMode) return@setOnKeyListener false
                     enterImeEditMode()
                     true
@@ -461,7 +507,9 @@ class SearchRenderer internal constructor(
 
                 KeyEvent.KEYCODE_DPAD_DOWN -> {
                     if (imeEditMode) return@setOnKeyListener false
-                    focusLastKey()
+                    // The remote has no physical x-position to preserve. Always enter the
+                    // keyboard at a stable item instead of reusing an arbitrary previous key.
+                    if (remoteKey) focusKeyAt(KEY_QUERY_DOWN_POSITION) else focusLastKey()
                     true
                 }
 
@@ -951,6 +999,9 @@ class SearchRenderer internal constructor(
         val safePos = pos.coerceIn(0, count - 1)
         val recycler = binding.recyclerKeys
         recycler.scrollToPosition(safePos)
+        recycler.findViewHolderForAdapterPosition(safePos)?.itemView?.let { itemView ->
+            if (itemView.requestFocus()) return true
+        }
         recycler.postIfAlive(isAlive = { !released }) {
             recycler.findViewHolderForAdapterPosition(safePos)?.itemView?.requestFocus()
         }
@@ -1298,6 +1349,7 @@ class SearchRenderer internal constructor(
     companion object {
         private const val KEY_COLUMN_COUNT = 6
         private const val KEY_ROW_COUNT = 6
+        private const val KEY_QUERY_DOWN_POSITION = 0
         private const val KEY_CLEAR_DOWN_POSITION = 1
         private const val KEY_BACKSPACE_DOWN_POSITION = 4
 

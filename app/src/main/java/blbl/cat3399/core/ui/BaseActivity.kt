@@ -13,6 +13,7 @@ import android.widget.EditText
 import androidx.appcompat.app.AppCompatActivity
 import blbl.cat3399.core.log.AppLog
 import blbl.cat3399.core.remote.RemoteCommandHost
+import blbl.cat3399.core.remote.RemoteKeyDispatchContext
 import blbl.cat3399.core.remote.RemoteControlManager
 import blbl.cat3399.core.theme.ThemePresets
 import blbl.cat3399.ui.MainActivity
@@ -53,8 +54,10 @@ open class BaseActivity : AppCompatActivity(), RemoteCommandHost {
         val now = SystemClock.uptimeMillis()
         val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0)
         val up = KeyEvent(now, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, keyCode, 0)
-        dispatchKeyEvent(down)
-        dispatchKeyEvent(up)
+        RemoteKeyDispatchContext.withRemote {
+            dispatchKeyEvent(down)
+            dispatchKeyEvent(up)
+        }
         return true
     }
 

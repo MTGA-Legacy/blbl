@@ -6,6 +6,9 @@ import android.text.TextUtils
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.SoundEffectConstants
+import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -90,6 +93,56 @@ class UserScaleTabLayout @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         super.onDetachedFromWindow()
+    }
+
+    /**
+     * Material's internal tab strip relies on framework focus search for horizontal DPAD moves.
+     * That search is not deterministic on TV layouts, especially when a synthetic key comes from
+     * the phone remote. Resolve the adjacent tab directly while leaving edge behavior to callers.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            val direction =
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
+                    else -> null
+                }
+            if (direction != null && moveFocusedTab(direction)) return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun moveFocusedTab(direction: Int): Boolean {
+        val tabStrip = getChildAt(0) as? ViewGroup ?: return false
+        val focused = findFocus() ?: return false
+        val currentIndex = focusedTabIndex(tabStrip, focused)
+        if (currentIndex !in 0 until tabStrip.childCount) return false
+
+        val nextIndex =
+            when (direction) {
+                View.FOCUS_LEFT -> currentIndex - 1
+                View.FOCUS_RIGHT -> currentIndex + 1
+                else -> return false
+            }
+        val target = tabStrip.getChildAt(nextIndex) ?: return false
+        if (!target.isFocusable || !target.isEnabled) return false
+        if (!target.requestFocus(direction)) return false
+        target.playSoundEffect(
+            if (direction == View.FOCUS_LEFT) SoundEffectConstants.NAVIGATION_LEFT
+            else SoundEffectConstants.NAVIGATION_RIGHT,
+        )
+        return true
+    }
+
+    private fun focusedTabIndex(tabStrip: ViewGroup, focused: View): Int {
+        var current: View? = focused
+        while (current != null && current !== tabStrip) {
+            val index = tabStrip.indexOfChild(current)
+            if (index >= 0) return index
+            current = current.parent as? View
+        }
+        return -1
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

@@ -24,6 +24,18 @@ jobs:
           distribution: "temurin"
           java-version: "17"
           cache: "gradle"
+      - name: Install Android package tools
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk_root"
+          sdkmanager="$(command -v sdkmanager || true)"
+          if [[ -z "$sdkmanager" && -d "$sdk_root/cmdline-tools" ]]; then
+            sdkmanager="$(find "$sdk_root/cmdline-tools" -type f -name sdkmanager -perm -u+x | sort -V | tail -n 1 || true)"
+          fi
+          test -x "$sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" "build-tools;35.0.0"
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
       - name: Normalize API19 version
@@ -74,6 +86,42 @@ jobs:
           apksigner="$(find "$sdk_root/build-tools" -type f -name apksigner -perm -u+x | sort -V | tail -n 1)"
           test -x "$apksigner"
           "$apksigner" verify --verbose app/build/outputs/apk/kitkat/release/app-kitkat-release.apk
+      - name: Inspect formal API19 APK
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/kitkat/release/app-kitkat-release.apk"
+          test -s "$apk"
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          aapt="$(find "$sdk_root/build-tools" -type f -name aapt2 -perm -u+x | sort -V | tail -n 1)"
+          apksigner="$(find "$sdk_root/build-tools" -type f -name apksigner -perm -u+x | sort -V | tail -n 1)"
+          test -x "$aapt"
+          test -x "$apksigner"
+
+          badging="$RUNNER_TEMP/api19-formal-badging.txt"
+          "$aapt" dump badging "$apk" > "$badging"
+          cat "$badging"
+          grep -F "package: name='blbl.cat3399.kitkat'" "$badging"
+          grep -F "sdkVersion:'19'" "$badging"
+
+          unzip -l "$apk" | grep -F "lib/armeabi-v7a/libijkplayer.so"
+          unzip -l "$apk" | grep -F "assets/remote/index.html"
+          if unzip -l "$apk" | grep -E "lib/(arm64-v8a|x86|x86_64)/"; then
+            echo "Unexpected non-ARM32 native library found in formal API19 APK." >&2
+            exit 1
+          fi
+
+          "$apksigner" verify --verbose --print-certs "$apk"
+          apk_sha256="$(sha256sum "$apk" | awk '{print $1}')"
+          {
+            echo "## Formal API19 APK"
+            echo
+            printf '%s\n' "- Path: $apk"
+            printf '%s\n' "- SHA-256: $apk_sha256"
+            printf '%s\n' "- Signature: verified"
+            printf '%s\n' "- ABI: armeabi-v7a"
+            printf '%s\n' "- minSdk: 19"
+            printf '%s\n' "- Remote asset: assets/remote/index.html"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Preserve formal APK
         run: |
           set -euo pipefail

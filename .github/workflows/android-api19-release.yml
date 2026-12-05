@@ -128,6 +128,10 @@ jobs:
           cp app/build/outputs/apk/kitkat/release/app-kitkat-release.apk "$RUNNER_TEMP/blbl-api19-formal.apk"
           cp app/build/outputs/mapping/kitkatRelease/mapping.txt "$RUNNER_TEMP/blbl-api19-formal-mapping.txt"
       - name: Build API19 test rolling APK
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           ./gradlew :app:assembleKitkatRelease \

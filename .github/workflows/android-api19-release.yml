@@ -101,7 +101,7 @@ jobs:
           "$aapt" dump badging "$apk" > "$badging"
           cat "$badging"
           grep -F "package: name='blbl.cat3399.kitkat'" "$badging"
-          grep -F "sdkVersion:'19'" "$badging"
+          grep -F "minSdkVersion:'19'" "$badging"
 
           unzip -l "$apk" | grep -F "lib/armeabi-v7a/libijkplayer.so"
           unzip -l "$apk" | grep -F "assets/remote/index.html"
